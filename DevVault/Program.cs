@@ -1,15 +1,11 @@
+using DevVault.Endpoints;
 using DevVault.Data;
-using DevVault.DTOs;
-using DevVault.Models;
 using DevVault.Services;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
-using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -121,147 +117,10 @@ app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseAuthorization();
 
-// ==========================================
-// 3. ENDPOINTS
-// ==========================================
-
 app.MapGet("/", () => "DevVault API Engine is Running!");
-
-// Health Check Endpoint
 app.MapHealthChecks("/api/health");
-
-// --- AI Orchestration ---
-app.MapPost("/api/generate", async (GenerateReleaseRequest request, IGeminiService ai) =>
-{
-    // Basic validation to prevent null reference exceptions
-    if (string.IsNullOrWhiteSpace(request.RawGitDiff))
-    {
-        return Results.BadRequest("Git diff cannot be empty.");
-    }
-
-    var result = await ai.AnalyzeGitDiffAsync(request.RawGitDiff);
-
-    return result is not null
-        ? Results.Ok(result)
-        : Results.Problem("AI generation failed to return a valid response.", statusCode: 500);
-})
-.WithName("GenerateReleaseNotes");
-
-
-// --- Career Vault ---
-app.MapPost("/api/vault", async (SaveReleaseRequest request, AppDbContext db, ClaimsPrincipal userToken) =>
-{
-    var realUserIdStr = userToken.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-
-    if (!Guid.TryParse(realUserIdStr, out var realUserId))
-        return Results.Unauthorized();
-
-    var release = new SavedRelease
-    {
-        Id = Guid.NewGuid(),
-        UserId = realUserId,
-        Title = request.Title ?? "Untitled Release",
-        RawInput = request.RawInput ?? "",
-        MarkdownNotes = request.MarkdownNotes ?? "",
-        SocialPost = request.SocialPost ?? "",
-        SemanticVersion = request.SemanticVersion ?? "Patch",
-        CreatedAt = DateTime.UtcNow
-    };
-
-    db.SavedReleases.Add(release);
-    await db.SaveChangesAsync();
-    return Results.Created($"/api/vault/{release.Id}", release);
-})
-.RequireAuthorization();
-
-app.MapGet("/api/vault/history", async (AppDbContext db, ClaimsPrincipal userToken) =>
-{
-    var realUserIdStr = userToken.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-
-    if (!Guid.TryParse(realUserIdStr, out var realUserId))
-        return Results.Unauthorized();
-
-    var history = await db.SavedReleases
-        .Where(r => r.UserId == realUserId)
-        .OrderByDescending(r => r.CreatedAt)
-        .ToListAsync();
-
-    return Results.Ok(history);
-})
-.RequireAuthorization();
-
-app.MapGet("/api/vault/{id:guid}", async (Guid id, AppDbContext db) =>
-{
-    var release = await db.SavedReleases.FindAsync(id);
-
-    return release is not null
-        ? Results.Ok(release)
-        : Results.NotFound();
-})
-.WithName("GetReleaseDetail");
-
-
-// --- Authentication ---
-app.MapGet("/api/auth/login", () =>
-{
-    return Results.Challenge(
-        new AuthenticationProperties { RedirectUri = "/api/auth/callback" },
-        new[] { "GitHub" }
-    );
-});
-
-app.MapGet("/api/auth/callback", async (HttpContext context, AppDbContext db) =>
-{
-    var frontendUrl = builder.Configuration["Cors:FrontendUrl"]?.TrimEnd('/');
-
-    var result = await context.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-
-    if (!result.Succeeded)
-        return Results.Redirect($"{frontendUrl}/?error=login_failed");
-
-    var githubId = result.Principal.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-    var username = result.Principal.FindFirst(ClaimTypes.Name)?.Value ?? "Unknown";
-    var email = result.Principal.FindFirst(ClaimTypes.Email)?.Value ?? "";
-
-    if (string.IsNullOrEmpty(githubId))
-        return Results.Redirect($"{frontendUrl}/?error=missing_github_id");
-
-    var user = db.Users.FirstOrDefault(u => u.Username == username);
-
-    if (user == null)
-    {
-        user = new User
-        {
-            Id = Guid.NewGuid(),
-            Username = username,
-            GitHubId = githubId,
-            CreatedAt = DateTime.UtcNow
-        };
-        db.Users.Add(user);
-        await db.SaveChangesAsync();
-    }
-
-    var securityKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"]!));
-    var credentials = new SigningCredentials(securityKey, SecurityAlgorithms.HmacSha256);
-
-    var claims = new[]
-    {
-        new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
-        new Claim("username", user.Username)
-    };
-
-    var token = new JwtSecurityToken(
-        issuer: builder.Configuration["Jwt:Issuer"],
-        audience: builder.Configuration["Jwt:Audience"],
-        claims: claims,
-        expires: DateTime.Now.AddDays(7),
-        signingCredentials: credentials);
-
-    var jwtString = new JwtSecurityTokenHandler().WriteToken(token);
-
-    await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-
-    return Results.Redirect($"{frontendUrl}/dashboard?token={jwtString}");
-});
+app.MapAuthEndpoints();
+app.MapGenerationEndpoints();
+app.MapVaultEndpoints();
 
 app.Run();
