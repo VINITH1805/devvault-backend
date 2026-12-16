@@ -1,4 +1,5 @@
 @DevVault_HostAddress = http://localhost:5282
+@token = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxZTI1ZjQ5My1mNWMxLTRiZmEtOTc1NS0yODQ3NTMyN2FlZjYiLCJ1c2VybmFtZSI6IlZJTklUSDE4MDUiLCJleHAiOjE3OTgwMjk2NTIsImlzcyI6IkRldlZhdWx0QVBJIiwiYXVkIjoiRGV2VmF1bHRVSSJ9.Crkx37nKfjddy1IFh3tm_TFS9krmt0UfR19OGLLngnY
 
 GET {{DevVault_HostAddress}}/weatherforecast/
 Accept: application/json
@@ -29,3 +30,79 @@ Content-Type: application/json
 
 ### 3. TEST FETCHING A DEVELOPER'S HISTORY
 GET {{DevVault_HostAddress}}/api/vault/user/11111111-2222-3333-4444-555555555555
+
+### Post
+POST {{DevVault_HostAddress}}/api/projects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "DevVault",
+  "techStack": ".NET 10, Angular, PostgreSQL, Gemini",
+  "color": "#FFA17B"
+}
+
+###
+
+### Get protected data
+GET {{DevVault_HostAddress}}/api/projects
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###
+
+### Put
+PUT {{DevVault_HostAddress}}/api/projects/0c7c8aca-1a06-4409-bc84-c511a41ed3a2
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "DevVault 2.0",
+  "techStack": ".NET 10, Angular, Neon PostgreSQL",
+  "color": "#8B5CF6"
+}
+
+###
+
+### Post
+POST {{DevVault_HostAddress}}/api/vault
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "projectId": "0c7c8aca-1a06-4409-bc84-c511a41ed3a2",
+  "title": "Implemented Project Management",
+  "rawInput": "Added Project CRUD endpoints",
+  "markdownNotes": "## Features\n- Added project management",
+  "socialPost": "DevVault now supports multiple projects!",
+  "semanticVersion": "Minor"
+}
+
+###
+
+### Get All releases
+GET {{DevVault_HostAddress}}/api/vault/history
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###
+
+### Get Project-specific releases
+GET {{DevVault_HostAddress}}/api/vault/history?projectId=0c7c8aca-1a06-4409-bc84-c511a41ed3a2
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###
+
+### Get General Releases
+GET {{DevVault_HostAddress}}/api/vault/history?general=true
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###
+
+### Delete a test project
+DELETE {{DevVault_HostAddress}}/api/projects/0c7c8aca-1a06-4409-bc84-c511a41ed3a2
+Authorization: Bearer {{token}}
+
+###
