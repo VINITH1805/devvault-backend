@@ -9,12 +9,14 @@ namespace DevVault.Data
         {
         }
 
+        public DbSet<Project> Projects => Set<Project>();
         public DbSet<User> Users => Set<User>();
         public DbSet<SavedRelease> SavedReleases => Set<SavedRelease>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+            VaultSchema.Configure(modelBuilder);
 
             // Configure User entity
             modelBuilder.Entity<User>(entity =>

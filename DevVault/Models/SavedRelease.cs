@@ -5,6 +5,10 @@
         public Guid Id { get; set; }
         public Guid UserId { get; set; } // Foreign key linking back to our User
 
+        public Guid? ProjectId { get; set; }
+        public string? ExecutiveSummary { get; set; }
+        public string[] Tags { get; set; } = [];
+
         public string Title { get; set; } = string.Empty;         // e.g., "Feature: JWT Authentication Implementation"
         public string RawInput { get; set; } = string.Empty;      // The original messy diff/commits pasted by user
         public string MarkdownNotes { get; set; } = string.Empty; // The beautiful AI-generated release notes
