@@ -106,3 +106,130 @@ DELETE {{DevVault_HostAddress}}/api/projects/0c7c8aca-1a06-4409-bc84-c511a41ed3a
 Authorization: Bearer {{token}}
 
 ###
+
+### Post
+POST {{DevVault_HostAddress}}/api/vault
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "Implemented JWT Authentication",
+  "rawInput": "Added login validation",
+  "markdownNotes": "Implemented JWT authentication and PostgreSQL migration for API endpoints.",
+  "socialPost": "Improved authentication in DevVault!",
+  "semanticVersion": "Minor"
+}
+
+###
+
+### Post
+POST {{DevVault_HostAddress}}/api/vault
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "Implemented Angular Dashboard",
+  "rawInput": "Updated dashboard components",
+  "markdownNotes": "Added responsive dashboard components.",
+  "socialPost": "New dashboard is ready!",
+  "semanticVersion": "Minor",
+  "tags": [
+    "Angular",
+    "UI",
+    "Frontend",
+    "angular",
+    "#UI"
+  ]
+}
+
+###
+
+### Get TEST
+//GET {{DevVault_HostAddress}}/api/vault/history?search=authentication
+//GET {{DevVault_HostAddress}}/api/vault/history?tag=Security
+//GET {{DevVault_HostAddress}}/api/vault/history?tag=Database
+//GET {{DevVault_HostAddress}}/api/vault/history?tag=Angular
+//GET {{DevVault_HostAddress}}/api/vault/history?tag=C%23
+//GET {{DevVault_HostAddress}}/api/vault/history?projectId=0c7c8aca-1a06-4409-bc84-c511a41ed3a2&search=authentication
+//GET {{DevVault_HostAddress}}/api/vault/history?projectId={0c7c8aca-1a06-4409-bc84-c511a41ed3a2}&tag=Security
+//GET {{DevVault_HostAddress}}/api/vault/history?projectId=0c7c8aca-1a06-4409-bc84-c511a41ed3a2&search=JWT&tag=Security
+GET {{DevVault_HostAddress}}/api/vault/history?general=true&search=Angular
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###
+
+### Patch Rename a release
+PATCH {{DevVault_HostAddress}}/api/vault/50b333d9-75e1-4c3d-ae41-141094b10aca
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "Enhanced JWT Authentication and Security"
+}
+
+###
+
+### Update release tags
+PATCH {{DevVault_HostAddress}}/api/vault/50b333d9-75e1-4c3d-ae41-141094b10aca
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "tags": [
+    "Authentication",
+    "Security",
+    "Backend",
+    "JWT"
+  ]
+}
+
+###
+
+### Update both title and tags
+PATCH {{DevVault_HostAddress}}/api/vault/50b333d9-75e1-4c3d-ae41-141094b10aca
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "Authentication Infrastructure Upgrade",
+  "tags": [
+    "Security",
+    "API",
+    "Backend"
+  ]
+}
+
+###
+
+### Remove all tags
+PATCH {{DevVault_HostAddress}}/api/vault/50b333d9-75e1-4c3d-ae41-141094b10aca
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "tags": []
+}
+
+###
+
+### Export all releases
+GET {{DevVault_HostAddress}}/api/vault/changelog
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###
+
+### Export a specific project's releases
+GET {{DevVault_HostAddress}}/api/vault/changelog?projectId=50b333d9-75e1-4c3d-ae41-141094b10aca
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###
+
+### Export security-related releases
+GET {{DevVault_HostAddress}}/api/vault/changelog?tag=Security
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###
