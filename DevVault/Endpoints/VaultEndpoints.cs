@@ -3,6 +3,7 @@ using DevVault.Data;
 using DevVault.DTOs;
 using DevVault.Models;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace DevVault.Endpoints;
 
@@ -32,6 +33,7 @@ public static class VaultEndpoints
         {
             Id = Guid.NewGuid(),
             UserId = userId,
+            ProjectId = request.ProjectId,
             Title = request.Title ?? "Untitled Release",
             RawInput = request.RawInput ?? "",
             MarkdownNotes = request.MarkdownNotes ?? "",
@@ -41,19 +43,38 @@ public static class VaultEndpoints
         };
 
         db.SavedReleases.Add(release);
-        await db.SaveChangesAsync(ct);
+        // The composite foreign key verifies project ownership even during concurrent deletes.
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.ForeignKeyViolation,
+            ConstraintName: "FK_SavedReleases_Projects_UserId_ProjectId"
+        })
+        {
+            return Results.NotFound("Project not found.");
+        }
         return Results.Created($"/api/vault/{release.Id}", release);
     }
 
     private static async Task<IResult> HistoryAsync(
-        AppDbContext db, ClaimsPrincipal principal, CancellationToken ct)
+        Guid? projectId, bool? general, AppDbContext db, ClaimsPrincipal principal, CancellationToken ct)
     {
         if (!TryGetUserId(principal, out var userId))
             return Results.Unauthorized();
 
-        var history = await db.SavedReleases.AsNoTracking()
-            .Where(r => r.UserId == userId)
-            .OrderByDescending(r => r.CreatedAt)
+        if (general == true && projectId.HasValue)
+            return Results.BadRequest("Choose either general or projectId.");
+
+        var query = db.SavedReleases.AsNoTracking().Where(r => r.UserId == userId);
+        if (general == true)
+            query = query.Where(r => r.ProjectId == null);
+        else if (projectId.HasValue)
+            query = query.Where(r => r.ProjectId == projectId);
+
+        var history = await query.OrderByDescending(r => r.CreatedAt)
             .ToListAsync(ct);
 
         return Results.Ok(history);
