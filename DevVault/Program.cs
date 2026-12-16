@@ -122,5 +122,6 @@ app.MapHealthChecks("/api/health");
 app.MapAuthEndpoints();
 app.MapGenerationEndpoints();
 app.MapVaultEndpoints();
+app.MapProjectEndpoints();
 
 app.Run();
