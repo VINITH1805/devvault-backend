@@ -233,3 +233,85 @@ Authorization: Bearer {{token}}
 Accept: application/json
 
 ###
+
+### Post
+POST {{DevVault_HostAddress}}/api/generate
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "rawGitDiff": "Implemented project CRUD endpoints using ASP.NET Core Minimal APIs. Added project ownership validation and PostgreSQL foreign key constraints. Added project-based release filtering.",
+  "audience": "Technical"
+}
+
+###
+
+### Post
+POST {{DevVault_HostAddress}}/api/generate
+Authorization: Bearer {{token}}
+Content-Type: application/json
+{
+  "rawGitDiff": "Implemented project CRUD endpoints using ASP.NET Core Minimal APIs. Added project ownership validation and project-based release filtering.",
+  "audience": "Executive"
+}
+
+###
+
+### Post
+POST {{DevVault_HostAddress}}/api/generate
+Authorization: Bearer {{token}}
+Content-Type: application/json
+{
+  "rawGitDiff": "Added Markdown changelog export and automatic release tagging to DevVault.",
+  "audience": "Social"
+}
+
+###
+
+### Post
+POST {{DevVault_HostAddress}}/api/generate
+Authorization: Bearer {{token}}
+Content-Type: application/json
+{
+  "rawGitDiff": "Fixed a null reference exception in user profile retrieval."
+}
+
+###
+
+### Post
+POST {{DevVault_HostAddress}}/api/generate
+Authorization: Bearer {{token}}
+Content-Type: application/json
+{
+  "rawGitDiff": "Added project search functionality.",
+  "audience": "Marketing"
+}
+
+###
+
+### Post
+POST {{DevVault_HostAddress}}/api/vault
+Authorization: Bearer {{token}}
+Content-Type: application/json
+{
+  "title": "AI Audience-Based Release Generation",
+  "rawInput": "Implemented audience-based release generation.",
+  "semanticVersion": "Minor",
+  "markdownNotes": "## Features\n- Added technical, executive and social output.",
+  "executiveSummary": "Users can communicate software changes to different audiences using a single release package.",
+  "socialPost": "DevVault now generates release updates for developers, managers and social media!",
+  "tags": [
+    "AI",
+    "Gemini",
+    "Backend"
+  ]
+}
+
+###
+
+### Get Project-specific releases
+GET {{DevVault_HostAddress}}/api/vault/f97535cf-c346-47d1-9686-fa94ab58b04d
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###

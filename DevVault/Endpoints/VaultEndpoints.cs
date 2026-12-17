@@ -50,6 +50,7 @@ public static class VaultEndpoints
             Title = request.Title ?? "Untitled Release",
             RawInput = request.RawInput ?? "",
             MarkdownNotes = request.MarkdownNotes ?? "",
+            ExecutiveSummary = request.ExecutiveSummary?.Trim(),
             SocialPost = request.SocialPost ?? "",
             SemanticVersion = request.SemanticVersion ?? "Patch",
             CreatedAt = DateTime.UtcNow
