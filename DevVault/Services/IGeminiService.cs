@@ -1,7 +1,7 @@
-﻿namespace DevVault.Services
+﻿namespace DevVault.Services;
+
+public interface IGeminiService
 {
-    public interface IGeminiService
-    {
-        Task<AIReleaseResponse?> AnalyzeGitDiffAsync(string rawDiff);
-    }
+    Task<AIReleaseResponse?> AnalyzeGitDiffAsync(
+        string rawDiff, string audience, CancellationToken cancellationToken);
 }

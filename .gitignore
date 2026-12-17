@@ -11,3 +11,8 @@ appsettings.Development.json
 
 [Bb]in/
 [Oo]bj/
+
+# Private HTTP testing configuration
+http-client.env.json.user
+http-client.private.env.json
+*.local.http
