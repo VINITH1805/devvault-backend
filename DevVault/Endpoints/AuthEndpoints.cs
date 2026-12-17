@@ -76,7 +76,7 @@ public static class AuthEndpoints
             issuer: configuration["Jwt:Issuer"],
             audience: configuration["Jwt:Audience"],
             claims: claims,
-            expires: DateTime.Now.AddDays(7),
+            expires: DateTime.UtcNow.AddMinutes(15),
             signingCredentials: credentials);
 
         var jwtString = new JwtSecurityTokenHandler().WriteToken(token);
