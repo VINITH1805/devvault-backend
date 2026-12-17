@@ -23,7 +23,9 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString));
 
 // External Services
-builder.Services.AddHttpClient<IGeminiService, GeminiService>();
+builder.Services.AddHttpClient<GeminiClient>(client => client.Timeout = Timeout.InfiniteTimeSpan)
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddScoped<IGeminiService, GeminiService>();
 
 // Health Checks (For Render to monitor uptime)
 builder.Services.AddHealthChecks();
@@ -94,7 +96,7 @@ builder.Services.AddAuthorization();
 var app = builder.Build();
 
 // ==========================================
-// 2. MIDDLEWARE PIPELINE (Order is Critical!)
+// 2. MIDDLEWARE PIPELINE
 // ==========================================
 
 // A. Cloud Proxy Headers (Must be first for Render HTTPS detection)

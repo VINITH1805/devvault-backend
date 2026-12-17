@@ -47,7 +47,8 @@ public static class GenerationEndpoints
                 result.SemanticVersion,
                 result.MarkdownNotes,
                 result.ExecutiveSummary,
-                result.SocialPost
+                result.SocialPost,
+                result.GenerationMetadata
             });
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)

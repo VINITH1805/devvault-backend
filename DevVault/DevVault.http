@@ -1,5 +1,5 @@
 @DevVault_HostAddress = http://localhost:5282
-@token = REPLACE_LOCALLY
+@token = REPLACE_WITH_YOUR_JWT_TOKEN
 
 GET {{DevVault_HostAddress}}/weatherforecast/
 Accept: application/json
@@ -315,3 +315,25 @@ Authorization: Bearer {{token}}
 Accept: application/json
 
 ###
+
+### Phase 2D.1 - Test Primary AI Model
+POST {{DevVault_HostAddress}}/api/generate
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "rawGitDiff": "Implemented project CRUD endpoints using ASP.NET Core Minimal APIs. Added project ownership validation and PostgreSQL foreign key constraints. Added project-based release filtering.",
+  "audience": "Technical"
+}
+
+###
+
+### Phase 2D.1 - Gemini 3.8 Performance Test
+POST {{DevVault_HostAddress}}/api/generate
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "rawGitDiff": "Implemented project CRUD endpoints using ASP.NET Core Minimal APIs. Added project ownership validation and PostgreSQL foreign key constraints. Added project-based release filtering.",
+  "audience": "Technical"
+}
