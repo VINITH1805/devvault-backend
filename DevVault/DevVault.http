@@ -70,7 +70,7 @@ Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "projectId": "0c7c8aca-1a06-4409-bc84-c511a41ed3a2",
+  "projectId": "0f46a560-fc83-42e4-a41e-5b79e8ca1f1e",
   "title": "Implemented Project Management",
   "rawInput": "Added Project CRUD endpoints",
   "markdownNotes": "## Features\n- Added project management",
@@ -88,7 +88,7 @@ Accept: application/json
 ###
 
 ### Get Project-specific releases
-GET {{DevVault_HostAddress}}/api/vault/history?projectId=0c7c8aca-1a06-4409-bc84-c511a41ed3a2
+GET {{DevVault_HostAddress}}/api/vault/history?projectId=0f46a560-fc83-42e4-a41e-5b79e8ca1f1e
 Authorization: Bearer {{token}}
 Accept: application/json
 
@@ -336,4 +336,61 @@ Content-Type: application/json
 {
   "rawGitDiff": "Implemented project CRUD endpoints using ASP.NET Core Minimal APIs. Added project ownership validation and PostgreSQL foreign key constraints. Added project-based release filtering.",
   "audience": "Technical"
+}
+
+### Career draft — All Projects (default)
+POST {{DevVault_HostAddress}}/api/career/impact
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "months": 6,
+  "role": "Backend Developer",
+  "focus": "Reliability, API design, and measurable delivery"
+}
+
+### Career draft — Specific Project
+POST {{DevVault_HostAddress}}/api/career/impact
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "projectId": "YOUR_PROJECT_GUID",
+  "months": 12,
+  "role": "Backend Developer",
+  "focus": "Reliability and API design"
+}
+
+### Career draft — Unassigned / General Releases Only
+POST {{DevVault_HostAddress}}/api/career/impact
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "unassignedOnly": true,
+  "months": 6,
+  "role": "Backend Developer"
+}
+
+### Career draft — Specific Project
+POST {{DevVault_HostAddress}}/api/career/impact
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "projectId": "0f46a560-fc83-42e4-a41e-5b79e8ca1f1e",
+  "months": 12,
+  "role": "Backend Developer",
+  "focus": "Reliability and API design"
+}
+
+### Career draft — Unassigned / General Releases Only
+POST {{DevVault_HostAddress}}/api/career/impact
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "unassignedOnly": true,
+  "months": 6,
+  "role": "Backend Developer"
 }

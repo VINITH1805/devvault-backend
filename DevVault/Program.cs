@@ -27,6 +27,9 @@ builder.Services.AddHttpClient<GeminiClient>(client => client.Timeout = Timeout.
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<IGeminiService, GeminiService>();
 
+builder.Services.AddScoped<ICareerImpactService, CareerImpactService>();
+
+
 // Health Checks (For Render to monitor uptime)
 builder.Services.AddHealthChecks();
 
@@ -126,5 +129,6 @@ app.MapAuthEndpoints();
 app.MapGenerationEndpoints();
 app.MapVaultEndpoints();
 app.MapProjectEndpoints();
+app.MapCareerEndpoints();
 
 app.Run();
