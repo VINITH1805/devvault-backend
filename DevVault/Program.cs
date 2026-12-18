@@ -1,6 +1,7 @@
-using DevVault.Endpoints;
 using DevVault.Data;
+using DevVault.Endpoints;
 using DevVault.Services;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -27,6 +28,10 @@ builder.Services.AddHttpClient<GeminiClient>(client => client.Timeout = Timeout.
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<IGeminiService, GeminiService>();
 
+builder.Services.AddMemoryCache();
+builder.Services.AddScoped<ITokenService, TokenService>();
+builder.Services.AddScoped<IAuthSessionService, AuthSessionService>();
+
 builder.Services.AddScoped<ICareerImpactService, CareerImpactService>();
 
 
@@ -46,13 +51,14 @@ builder.Services.AddCors(options =>
         {
             policy.WithOrigins(frontendUrl)
                   .AllowAnyHeader()
-                  .AllowAnyMethod();
+                  .AllowAnyMethod()
+                  .AllowCredentials();
         }
     });
 });
 
 // Authentication & OAuth
-builder.Services.AddAuthentication(options =>
+var authBuilder = builder.Services.AddAuthentication(options =>
 {
     options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
     options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
@@ -78,6 +84,7 @@ builder.Services.AddAuthentication(options =>
     options.ClientSecret = builder.Configuration["GitHub:ClientSecret"]!;
     options.CallbackPath = "/signin-github";
     options.Scope.Add("user:email");
+    options.ClaimActions.MapJsonKey("avatar_url", "avatar_url");
 })
 .AddJwtBearer(options =>
 {
@@ -93,6 +100,22 @@ builder.Services.AddAuthentication(options =>
         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"]!))
     };
 });
+
+var googleClientId = builder.Configuration["Google:ClientId"];
+var googleClientSecret = builder.Configuration["Google:ClientSecret"];
+if (!string.IsNullOrWhiteSpace(googleClientId) && !string.IsNullOrWhiteSpace(googleClientSecret))
+{
+    authBuilder.AddGoogle("Google", options =>
+    {
+        options.ClientId = googleClientId;
+        options.ClientSecret = googleClientSecret;
+        options.CallbackPath = "/signin-google";
+        options.Scope.Add("email");
+        options.Scope.Add("profile");
+        options.ClaimActions.MapJsonKey("email_verified", "email_verified");
+        options.ClaimActions.MapJsonKey("picture", "picture");
+    });
+}
 
 builder.Services.AddAuthorization();
 

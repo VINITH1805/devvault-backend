@@ -23,166 +23,247 @@ namespace DevVault.Migrations
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
             modelBuilder.Entity("DevVault.Models.Project", b =>
-            {
-                b.Property<Guid>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("uuid");
-
-                b.Property<string>("Color")
-                    .HasMaxLength(7)
-                    .HasColumnType("character varying(7)");
-
-                b.Property<DateTime>("CreatedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<string>("Name")
-                    .IsRequired()
-                    .HasMaxLength(100)
-                    .HasColumnType("character varying(100)");
-
-                b.Property<string>("NameKey")
-                    .ValueGeneratedOnAddOrUpdate()
-                    .HasColumnType("text")
-                    .HasComputedColumnSql("lower(\"Name\")", true);
-
-                b.Property<string>("TechStack")
-                    .HasMaxLength(250)
-                    .HasColumnType("character varying(250)");
-
-                b.Property<Guid>("UserId")
-                    .HasColumnType("uuid");
-
-                b.HasKey("Id");
-
-                b.HasIndex("UserId", "NameKey")
-                    .IsUnique();
-
-                b.ToTable("Projects", null, t =>
                 {
-                    t.HasCheckConstraint("CK_Projects_Color", "\"Color\" IS NULL OR \"Color\" ~ '^#[a-fA-F0-9]{6}$'");
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
 
-                    t.HasCheckConstraint("CK_Projects_Name", "length(btrim(\"Name\")) > 0 AND \"Name\" = btrim(\"Name\") AND lower(\"Name\") <> 'general'");
+                    b.Property<string>("Color")
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("NameKey")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasComputedColumnSql("lower(\"Name\")", true);
+
+                    b.Property<string>("TechStack")
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "NameKey")
+                        .IsUnique();
+
+                    b.ToTable("Projects", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Projects_Color", "\"Color\" IS NULL OR \"Color\" ~ '^#[a-fA-F0-9]{6}$'");
+
+                            t.HasCheckConstraint("CK_Projects_Name", "length(btrim(\"Name\")) > 0 AND \"Name\" = btrim(\"Name\") AND lower(\"Name\") <> 'general'");
+                        });
                 });
-            });
 
             modelBuilder.Entity("DevVault.Models.SavedRelease", b =>
-            {
-                b.Property<Guid>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("uuid");
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
 
-                b.Property<DateTime>("CreatedAt")
-                    .HasColumnType("timestamp with time zone");
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
 
-                b.Property<string>("ExecutiveSummary")
-                    .HasColumnType("text");
+                    b.Property<string>("ExecutiveSummary")
+                        .HasColumnType("text");
 
-                b.Property<string>("MarkdownNotes")
-                    .IsRequired()
-                    .HasColumnType("text");
+                    b.Property<string>("MarkdownNotes")
+                        .IsRequired()
+                        .HasColumnType("text");
 
-                b.Property<Guid?>("ProjectId")
-                    .HasColumnType("uuid");
+                    b.Property<Guid?>("ProjectId")
+                        .HasColumnType("uuid");
 
-                b.Property<string>("RawInput")
-                    .IsRequired()
-                    .HasColumnType("text");
+                    b.Property<string>("RawInput")
+                        .IsRequired()
+                        .HasColumnType("text");
 
-                b.Property<string>("SemanticVersion")
-                    .IsRequired()
-                    .HasColumnType("text");
+                    b.Property<string>("SemanticVersion")
+                        .IsRequired()
+                        .HasColumnType("text");
 
-                b.Property<string>("SocialPost")
-                    .IsRequired()
-                    .HasColumnType("text");
+                    b.Property<string>("SocialPost")
+                        .IsRequired()
+                        .HasColumnType("text");
 
-                b.PrimitiveCollection<string[]>("Tags")
-                    .IsRequired()
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("text[]")
-                    .HasDefaultValueSql("ARRAY[]::text[]");
+                    b.PrimitiveCollection<string[]>("Tags")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasDefaultValueSql("ARRAY[]::text[]");
 
-                b.Property<string>("Title")
-                    .IsRequired()
-                    .HasColumnType("text");
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text");
 
-                b.Property<Guid>("UserId")
-                    .HasColumnType("uuid");
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
 
-                b.HasKey("Id");
+                    b.HasKey("Id");
 
-                b.HasIndex("CreatedAt");
+                    b.HasIndex("CreatedAt");
 
-                b.HasIndex("UserId");
+                    b.HasIndex("UserId");
 
-                b.HasIndex("UserId", "ProjectId", "CreatedAt");
+                    b.HasIndex("UserId", "ProjectId", "CreatedAt");
 
-                b.ToTable("SavedReleases");
-            });
+                    b.ToTable("SavedReleases");
+                });
 
             modelBuilder.Entity("DevVault.Models.User", b =>
-            {
-                b.Property<Guid>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("uuid");
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
 
-                b.Property<string>("AvatarUrl")
-                    .IsRequired()
-                    .HasColumnType("text");
+                    b.Property<string>("AvatarUrl")
+                        .IsRequired()
+                        .HasColumnType("text");
 
-                b.Property<DateTime>("CreatedAt")
-                    .HasColumnType("timestamp with time zone");
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
 
-                b.Property<string>("GitHubId")
-                    .IsRequired()
-                    .HasColumnType("text");
+                    b.Property<string>("Email")
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)");
 
-                b.Property<string>("Name")
-                    .IsRequired()
-                    .HasColumnType("text");
+                    b.Property<string>("EmailKey")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasComputedColumnSql("lower(\"Email\")", true);
 
-                b.Property<string>("Username")
-                    .IsRequired()
-                    .HasColumnType("text");
+                    b.Property<string>("GitHubId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
 
-                b.HasKey("Id");
+                    b.Property<string>("GoogleId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
 
-                b.HasIndex("GitHubId")
-                    .IsUnique();
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
 
-                b.ToTable("Users");
-            });
+                    b.Property<string>("Username")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmailKey")
+                        .IsUnique()
+                        .HasFilter("\"EmailKey\" IS NOT NULL");
+
+                    b.HasIndex("GitHubId")
+                        .IsUnique()
+                        .HasFilter("\"GitHubId\" IS NOT NULL");
+
+                    b.HasIndex("GoogleId")
+                        .IsUnique()
+                        .HasFilter("\"GoogleId\" IS NOT NULL");
+
+                    b.ToTable("Users");
+                });
+
+            modelBuilder.Entity("DevVault.Models.UserSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("ReplacedByTokenHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("UserAgent")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("UserId", "RevokedAt", "ExpiresAt");
+
+                    b.ToTable("UserSessions", (string)null);
+                });
 
             modelBuilder.Entity("DevVault.Models.Project", b =>
-            {
-                b.HasOne("DevVault.Models.User", null)
-                    .WithMany()
-                    .HasForeignKey("UserId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-            });
+                {
+                    b.HasOne("DevVault.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
 
             modelBuilder.Entity("DevVault.Models.SavedRelease", b =>
-            {
-                b.HasOne("DevVault.Models.User", "User")
-                    .WithMany("SavedReleases")
-                    .HasForeignKey("UserId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
+                {
+                    b.HasOne("DevVault.Models.User", "User")
+                        .WithMany("SavedReleases")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
-                b.HasOne("DevVault.Models.Project", null)
-                    .WithMany()
-                    .HasForeignKey("UserId", "ProjectId")
-                    .HasPrincipalKey("UserId", "Id")
-                    .OnDelete(DeleteBehavior.NoAction);
+                    b.HasOne("DevVault.Models.Project", null)
+                        .WithMany()
+                        .HasForeignKey("UserId", "ProjectId")
+                        .HasPrincipalKey("UserId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction);
 
-                b.Navigation("User");
-            });
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("DevVault.Models.UserSession", b =>
+                {
+                    b.HasOne("DevVault.Models.User", "User")
+                        .WithMany("Sessions")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
 
             modelBuilder.Entity("DevVault.Models.User", b =>
-            {
-                b.Navigation("SavedReleases");
-            });
+                {
+                    b.Navigation("SavedReleases");
+
+                    b.Navigation("Sessions");
+                });
 #pragma warning restore 612, 618
         }
     }

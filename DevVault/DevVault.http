@@ -394,3 +394,35 @@ Content-Type: application/json
   "months": 6,
   "role": "Backend Developer"
 }
+
+### Phase 2F - Enabled OAuth Providers
+GET {{DevVault_HostAddress}}/api/auth/providers
+Accept: application/json
+
+### Phase 2F - Exchange One-Time Code (paste code from browser redirect URL)
+POST {{DevVault_HostAddress}}/api/auth/exchange
+Content-Type: application/json
+
+{
+  "code": "PASTE_ONE_TIME_CODE_HERE"
+}
+
+### Phase 2F - Current User Profile
+GET {{DevVault_HostAddress}}/api/auth/me
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### Phase 2F - Active Sessions
+GET {{DevVault_HostAddress}}/api/auth/sessions
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### Phase 2F - Rotate Refresh Token (uses devvault_refresh cookie)
+POST {{DevVault_HostAddress}}/api/auth/refresh
+
+### Phase 2F - Logout Current Session
+POST {{DevVault_HostAddress}}/api/auth/logout
+
+### Phase 2F - Logout All Devices
+POST {{DevVault_HostAddress}}/api/auth/logout-all
+Authorization: Bearer {{token}}
