@@ -12,7 +12,7 @@ public static class AuthEndpoints
 {
     public static void MapAuthEndpoints(this IEndpointRouteBuilder routes)
     {
-        var auth = routes.MapGroup("/api/auth").WithTags("Authentication");
+        var auth = routes.MapGroup("/api/auth").WithTags("Authentication").RequireRateLimiting("auth");
 
         auth.MapGet("/providers", ProvidersAsync);
         auth.MapGet("/login", (IAuthenticationSchemeProvider schemes) => LoginAsync("github", schemes));
@@ -22,6 +22,7 @@ public static class AuthEndpoints
         auth.MapPost("/refresh", RefreshAsync);
         auth.MapPost("/logout", LogoutAsync);
 
+        auth.MapGet("/session-status", SessionStatusAsync);
         auth.MapGet("/me", MeAsync).RequireAuthorization();
         auth.MapGet("/sessions", SessionsAsync).RequireAuthorization();
         auth.MapPost("/logout-all", LogoutAllAsync).RequireAuthorization();
@@ -45,10 +46,10 @@ public static class AuthEndpoints
     {
         var scheme = ResolveScheme(provider);
         if (scheme is null || await schemes.GetSchemeAsync(scheme) is null)
-            return Results.BadRequest("Unsupported or unconfigured login provider.");
+            return Results.Problem(statusCode: 400, title: "Unsupported or unconfigured login provider.");
 
         return Results.Challenge(
-            new AuthenticationProperties { RedirectUri = $"/api/auth/callback/{scheme.ToLowerInvariant()}" },
+            new AuthenticationProperties { Items = { ["provider"] = scheme }, RedirectUri = $"/api/auth/callback/{scheme.ToLowerInvariant()}" },
             new[] { scheme });
     }
 
@@ -67,7 +68,7 @@ public static class AuthEndpoints
         var result = await context.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
 
-        if (!result.Succeeded || result.Principal is null)
+        if (!result.Succeeded || result.Principal is null || result.Properties is null || !result.Properties.Items.TryGetValue("provider", out var boundProvider) || boundProvider != scheme)
             return Results.Redirect($"{frontendUrl}/login?error=login_failed");
 
         var principal = result.Principal;
@@ -75,10 +76,12 @@ public static class AuthEndpoints
         if (string.IsNullOrWhiteSpace(providerUserId))
             return Results.Redirect($"{frontendUrl}/login?error=missing_provider_id");
 
-        var email = principal.FindFirstValue(ClaimTypes.Email);
-        var emailVerified = scheme == "Google"
-            ? string.Equals(principal.FindFirstValue("email_verified"), "true", StringComparison.OrdinalIgnoreCase)
-            : !string.IsNullOrWhiteSpace(email); // GitHub user:email scope returns primary verified email
+        var email = scheme == "GitHub"
+            ? principal.FindFirstValue("devvault:verified_email")
+            : principal.FindFirstValue(ClaimTypes.Email);
+        var emailVerified = !string.IsNullOrWhiteSpace(email) &&
+            (scheme == "GitHub" || string.Equals(principal.FindFirstValue("email_verified"),
+                "true", StringComparison.OrdinalIgnoreCase));
 
         var avatarUrl = principal.FindFirstValue("picture")
             ?? principal.FindFirstValue("avatar_url")
@@ -196,6 +199,19 @@ public static class AuthEndpoints
 
         var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == userId, ct);
         return user is null ? Results.NotFound() : Results.Ok(authSessions.ToUserResponse(user));
+    }
+
+    // A passive tab check must not rotate tokens or extend an idle session.
+    private static async Task<IResult> SessionStatusAsync(
+        HttpContext context, AppDbContext db, ITokenService tokens, CancellationToken ct)
+    {
+        if (!context.Request.Cookies.TryGetValue(TokenService.RefreshCookieName, out var cookie))
+            return Results.Unauthorized();
+
+        var hash = tokens.HashToken(cookie);
+        var active = await db.UserSessions.AnyAsync(s =>
+            s.TokenHash == hash && s.RevokedAt == null && s.ExpiresAt > DateTime.UtcNow, ct);
+        return active ? Results.NoContent() : Results.Unauthorized();
     }
 
     private static async Task<IResult> SessionsAsync(

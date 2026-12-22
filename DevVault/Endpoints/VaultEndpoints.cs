@@ -35,11 +35,21 @@ public static class VaultEndpoints
         if (!TryGetUserId(principal, out var userId))
             return Results.Unauthorized();
 
+        var title = request.Title?.Trim();
+        if (string.IsNullOrEmpty(title) || title.Length > 200 || title.Any(char.IsControl))
+            return Results.Problem(statusCode: 400, title: "Use a single-line title of 1 to 200 characters.");
+        if (string.IsNullOrWhiteSpace(request.MarkdownNotes) || request.MarkdownNotes.Length > 100_000 ||
+            request.RawInput?.Length > 250_000 || request.ExecutiveSummary?.Length > 20_000 ||
+            request.SocialPost?.Length > 20_000 || request.SemanticVersion?.Length > 64 ||
+            new[] {request.RawInput, request.MarkdownNotes, request.ExecutiveSummary,
+                request.SocialPost, request.SemanticVersion}.Any(value => value?.Contains('\0') == true))
+            return Results.Problem(statusCode: 400, title: "Missing notes, invalid text or release too large.");
+
         var tags = request.Tags;
         if (tags is null)
             tags = ReleaseTags.Suggest(request.Title, request.MarkdownNotes);
         else if (!ReleaseTags.TryNormalize(tags, out tags))
-            return Results.BadRequest(TagError);
+            return Results.Problem(statusCode: 400, title: TagError);
 
         var release = new SavedRelease
         {
@@ -47,7 +57,7 @@ public static class VaultEndpoints
             UserId = userId,
             ProjectId = request.ProjectId,
             Tags = tags,
-            Title = request.Title ?? "Untitled Release",
+            Title = title,
             RawInput = request.RawInput ?? "",
             MarkdownNotes = request.MarkdownNotes ?? "",
             ExecutiveSummary = request.ExecutiveSummary?.Trim(),
@@ -68,7 +78,7 @@ public static class VaultEndpoints
             ConstraintName: "FK_SavedReleases_Projects_UserId_ProjectId"
         })
         {
-            return Results.NotFound("Project not found.");
+            return Results.Problem(statusCode: 404, title: "Project not found.");
         }
         return Results.Created($"/api/vault/{release.Id}", release);
     }
@@ -117,16 +127,25 @@ public static class VaultEndpoints
         [AsParameters] VaultFilters filters, AppDbContext db, ClaimsPrincipal principal, CancellationToken ct)
     {
         if (!TryGetUserId(principal, out var userId)) return Results.Unauthorized();
-        if (Validate(filters) is string error) return Results.BadRequest(error);
+        if (Validate(filters) is string error) return Results.Problem(statusCode: 400, title: error);
 
-        return Results.Ok(await Filtered(db, userId, filters).ToListAsync(ct));
+        if (filters.Limit is < 1 or > 100 || filters.Offset is < 0 ||
+            (filters.Offset.HasValue && !filters.Limit.HasValue))
+            return Results.Problem(statusCode: 400, title: "Use limit 1–100 and a nonnegative offset.");
+
+        var query = Filtered(db, userId, filters);
+        if (filters.Limit is int limit)
+            query = query.Skip(filters.Offset ?? 0).Take(limit);
+
+        // Stream legacy unpaged requests without buffering the entire archive.
+        return Results.Ok(query.AsAsyncEnumerable());
     }
 
     private static async Task<IResult> ChangelogAsync(
         [AsParameters] VaultFilters filters, AppDbContext db, ClaimsPrincipal principal, CancellationToken ct)
     {
         if (!TryGetUserId(principal, out var userId)) return Results.Unauthorized();
-        if (Validate(filters) is string error) return Results.BadRequest(error);
+        if (Validate(filters) is string error) return Results.Problem(statusCode: 400, title: error);
 
         var query = Filtered(db, userId, filters)
             .Select(r => new { r.Title, r.CreatedAt, r.MarkdownNotes });
@@ -149,15 +168,15 @@ public static class VaultEndpoints
     {
         if (!TryGetUserId(principal, out var userId)) return Results.Unauthorized();
         if (request.Title is null && request.Tags is null)
-            return Results.BadRequest("Supply a title or tags.");
+            return Results.Problem(statusCode: 400, title: "Supply a title or tags.");
 
         var title = request.Title?.Trim();
         if (title is not null && (title.Length is 0 or > 200 || title.Any(char.IsControl)))
-            return Results.BadRequest("Use a single-line title of 1 to 200 characters.");
+            return Results.Problem(statusCode: 400, title: "Use a single-line title of 1 to 200 characters.");
 
         var tags = request.Tags;
         if (tags is not null && !ReleaseTags.TryNormalize(tags, out tags))
-            return Results.BadRequest(TagError);
+            return Results.Problem(statusCode: 400, title: TagError);
 
         var release = await db.SavedReleases.SingleOrDefaultAsync(
             r => r.Id == id && r.UserId == userId, ct);

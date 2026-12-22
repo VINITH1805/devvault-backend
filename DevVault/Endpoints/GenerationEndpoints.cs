@@ -9,14 +9,17 @@ public static class GenerationEndpoints
     {
         routes.MapPost("/api/generate", GenerateAsync)
             .WithName("GenerateReleaseNotes")
+            .RequireAuthorization().RequireRateLimiting("ai")
             .WithTags("Generation");
     }
 
     private static async Task<IResult> GenerateAsync(
         GenerateReleaseRequest request, IGeminiService ai, CancellationToken ct)
     {
+        if (request.RawGitDiff?.Length > 250_000 || request.RawGitDiff?.Contains('\0') == true)
+            return Results.Problem(statusCode: 400, title: "Use a text diff up to 250,000 characters.");
         if (string.IsNullOrWhiteSpace(request.RawGitDiff))
-            return Results.BadRequest("Git diff cannot be empty.");
+            return Results.Problem(statusCode: 400, title: "Git diff cannot be empty.");
 
         var audience = request.Audience?.Trim().ToLowerInvariant() switch
         {
@@ -26,7 +29,7 @@ public static class GenerationEndpoints
             _ => null
         };
         if (audience is null)
-            return Results.BadRequest("Choose Technical, Executive or Social.");
+            return Results.Problem(statusCode: 400, title: "Choose Technical, Executive or Social.");
 
         try
         {

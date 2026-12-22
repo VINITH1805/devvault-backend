@@ -12,7 +12,7 @@ public sealed class TokenService(IConfiguration config) : ITokenService
 {
     public const string RefreshCookieName = "devvault_refresh";
 
-    public (string AccessToken, DateTime ExpiresAt) CreateAccessToken(User user)
+    public (string AccessToken, DateTime ExpiresAt) CreateAccessToken(User user, Guid sessionId)
     {
         var keyBytes = Encoding.UTF8.GetBytes(config["Jwt:Key"]!);
         var credentials = new SigningCredentials(
@@ -22,6 +22,7 @@ public sealed class TokenService(IConfiguration config) : ITokenService
         {
             new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+            new("session_id", sessionId.ToString()),
             new("username", user.Username)
         };
 

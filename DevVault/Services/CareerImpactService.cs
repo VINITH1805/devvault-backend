@@ -69,7 +69,7 @@ public sealed class CareerImpactService(GeminiClient client, ILogger<CareerImpac
                 result.ResumeBullets.Length > 6 ||
                 result.StarStories.Length > 3 ||
                 result.ResumeBullets.Any(string.IsNullOrWhiteSpace) ||
-                result.StarStories.Any(s => new[] { s.Situation, s.Task, s.Action, s.Result }
+                result.StarStories.Any(s => s is null || new[] { s.Situation, s.Task, s.Action, s.Result }
                     .Any(string.IsNullOrWhiteSpace)))
             {
                 logger.LogWarning("Gemini {Model} returned an invalid career draft", reply.Model);

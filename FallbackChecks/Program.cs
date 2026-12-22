@@ -5,6 +5,7 @@ using DevVault.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Logging.ClearProviders();
+builder.Services.AddAuthorization();
 builder.Configuration["Gemini:ApiKey"] = "simulation";
 builder.Configuration["Gemini:PrimaryModel"] = "gemini-3.5-flash-lite";
 builder.Configuration["Gemini:FallbackModel"] = "gemini-3.8-flash";
@@ -15,7 +16,7 @@ builder.Services.AddSingleton(new HttpClient(fake));
 builder.Services.AddScoped<GeminiClient>();
 builder.Services.AddScoped<IGeminiService, GeminiService>();
 await using var app = builder.Build();
-app.MapGenerationEndpoints();
+app.MapGroup("").AllowAnonymous().MapGenerationEndpoints();
 await app.StartAsync();
 using var api = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
 

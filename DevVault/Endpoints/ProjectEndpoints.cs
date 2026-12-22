@@ -79,13 +79,13 @@ public static class ProjectEndpoints
         var stack = request.TechStack?.Trim();
         var color = request.Color?.Trim();
         if (string.IsNullOrEmpty(name) || name.Length > 100 || name.Contains('\0'))
-            return Results.BadRequest("Enter a project name of 1 to 100 characters.");
+            return Results.Problem(statusCode: 400, title: "Enter a project name of 1 to 100 characters.");
         if (name.Equals("General", StringComparison.OrdinalIgnoreCase))
-            return Results.BadRequest("General is reserved for unassigned releases.");
+            return Results.Problem(statusCode: 400, title: "General is reserved for unassigned releases.");
         if (stack is { Length: > 250 } || stack?.Contains('\0') == true)
-            return Results.BadRequest("Tech stack must be valid text of at most 250 characters.");
+            return Results.Problem(statusCode: 400, title: "Tech stack must be valid text of at most 250 characters.");
         if (!string.IsNullOrEmpty(color) && !Regex.IsMatch(color, "^#[0-9a-fA-F]{6}$"))
-            return Results.BadRequest("Use a color like #FFA17B.");
+            return Results.Problem(statusCode: 400, title: "Use a color like #FFA17B.");
 
         project.Name = name;
         project.TechStack = string.IsNullOrEmpty(stack) ? null : stack;
@@ -101,7 +101,7 @@ public static class ProjectEndpoints
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException
             { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_Projects_UserId_NameKey" })
         {
-            return Results.Conflict("You already have a project with that name.");
+            return Results.Problem(statusCode: 409, title: "You already have a project with that name.");
         }
 
         return creating
