@@ -19,6 +19,8 @@ public sealed record UpdateReleaseRequest(string? Title, string[]? Tags);
 public sealed class VaultFilters
 {
     public Guid? ProjectId { get; init; }
+    public int? Limit { get; init; }
+    public int? Offset { get; init; }
     public bool? General { get; init; }
     public string? Search { get; init; }
     public string? Tag { get; init; }

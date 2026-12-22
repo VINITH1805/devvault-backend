@@ -16,3 +16,8 @@ appsettings.Development.json
 http-client.env.json.user
 http-client.private.env.json
 *.local.http
+*.user
+.env
+.env.*
+*.pfx
+*.pem

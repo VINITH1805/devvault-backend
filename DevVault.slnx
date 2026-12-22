@@ -1,3 +1,5 @@
 <Solution>
   <Project Path="DevVault/DevVault.csproj" />
+  <Project Path="IntegrationChecks/IntegrationChecks.csproj" />
+  <Project Path="FallbackChecks/FallbackChecks.csproj" />
 </Solution>

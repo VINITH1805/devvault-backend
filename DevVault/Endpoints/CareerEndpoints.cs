@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Security.Claims;
 using DevVault.Data;
 using DevVault.DTOs;
@@ -12,7 +12,7 @@ public static class CareerEndpoints
     public static void MapCareerEndpoints(this IEndpointRouteBuilder routes)
     {
         routes.MapPost("/api/career/impact", GenerateAsync)
-            .RequireAuthorization()
+            .RequireAuthorization().RequireRateLimiting("ai")
             .WithTags("Career");
     }
 
@@ -26,15 +26,17 @@ public static class CareerEndpoints
         if (!Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
             return Results.Unauthorized();
 
+        if (request.UnassignedOnly && request.ProjectId.HasValue)
+            return Results.Problem(statusCode: 400, title: "Choose one project scope.");
         if (request.Months is < 1 or > 24)
-            return Results.BadRequest("Months must be between 1 and 24.");
+            return Results.Problem(statusCode: 400, title: "Months must be between 1 and 24.");
 
         if (request.Role?.Length > 120 || request.Focus?.Length > 500)
-            return Results.BadRequest("Role or focus is too long.");
+            return Results.Problem(statusCode: 400, title: "Role or focus is too long.");
 
         if (request.ProjectId.HasValue && !await db.Projects.AsNoTracking()
                 .AnyAsync(p => p.Id == request.ProjectId && p.UserId == userId, ct))
-            return Results.NotFound("Project not found.");
+            return Results.Problem(statusCode: 404, title: "Project not found.");
 
         var since = DateTime.UtcNow.AddMonths(-request.Months);
         var query = db.SavedReleases.AsNoTracking()
@@ -65,7 +67,7 @@ public static class CareerEndpoints
 
         var records = recent.OrderBy(r => r.CreatedAt).ToList();
         if (records.Count == 0)
-            return Results.Conflict("No saved releases in this scope and period.");
+            return Results.Problem(statusCode: 409, title: "No saved releases in this scope and period.");
 
         try
         {

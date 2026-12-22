@@ -1,4 +1,4 @@
-﻿using DevVault.Data;
+using DevVault.Data;
 using DevVault.DTOs;
 using DevVault.Models;
 using Microsoft.EntityFrameworkCore;
@@ -14,7 +14,10 @@ public sealed class AuthSessionService(
     ILogger<AuthSessionService> logger) : IAuthSessionService
 {
     private sealed record PendingExchange(
-        Guid UserId, string RawRefreshToken, DateTime RefreshExpiresAt);
+        Guid UserId, string Provider, string? UserAgent);
+
+    // Cache is shared by all request scopes. Never hold this lock across I/O.
+    private static readonly Lock ExchangeLock = new();
 
     private int RefreshDays =>
         Math.Clamp(config.GetValue("Auth:RefreshTokenDays", 14), 1, 90);
@@ -86,49 +89,47 @@ public sealed class AuthSessionService(
         return (user, null);
     }
 
-    public async Task<string> CreateOneTimeCodeAsync(
+    public Task<string> CreateOneTimeCodeAsync(
         User user, string provider, string? userAgent, CancellationToken ct)
     {
-        var rawRefresh = tokens.CreateOpaqueToken();
-        var expiresAt = DateTime.UtcNow.AddDays(RefreshDays);
-
-        db.UserSessions.Add(new UserSession
-        {
-            UserId = user.Id,
-            TokenHash = tokens.HashToken(rawRefresh),
-            Provider = provider,
-            UserAgent = Truncate(userAgent, 256),
-            CreatedAt = DateTime.UtcNow,
-            ExpiresAt = expiresAt
-        });
-        await db.SaveChangesAsync(ct);
-
-        var oneTimeCode = tokens.CreateOpaqueToken();
-        cache.Set(CacheKey(oneTimeCode),
-            new PendingExchange(user.Id, rawRefresh, expiresAt),
+        ct.ThrowIfCancellationRequested();
+        var code = tokens.CreateOpaqueToken();
+        cache.Set(CacheKey(code), new PendingExchange(user.Id, provider, Truncate(userAgent, 256)),
             TimeSpan.FromSeconds(60));
-
-        return oneTimeCode;
+        return Task.FromResult(code);
     }
 
     public async Task<SessionIssueResult?> ExchangeCodeAsync(string code, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(code)) return null;
+        if (string.IsNullOrWhiteSpace(code) || code.Length > 128) return null;
         var key = CacheKey(code.Trim());
-
-        if (!cache.TryGetValue<PendingExchange>(key, out var pending) || pending is null)
-            return null;
-
-        // Enforce single-use
-        cache.Remove(key);
+        PendingExchange? pending;
+        lock (ExchangeLock)
+        {
+            if (!cache.TryGetValue(key, out pending) || pending is null) return null;
+            cache.Remove(key);
+        }
 
         var user = await db.Users.AsNoTracking()
             .SingleOrDefaultAsync(u => u.Id == pending.UserId, ct);
         if (user is null) return null;
 
-        var (accessToken, accessExpiresAt) = tokens.CreateAccessToken(user);
+        var rawRefresh = tokens.CreateOpaqueToken();
+        var expiresAt = DateTime.UtcNow.AddDays(RefreshDays);
+        var issuedSession = new UserSession
+        {
+            UserId = user.Id,
+            TokenHash = tokens.HashToken(rawRefresh),
+            Provider = pending.Provider,
+            UserAgent = pending.UserAgent,
+            ExpiresAt = expiresAt
+        };
+        db.UserSessions.Add(issuedSession);
+        await db.SaveChangesAsync(ct);
+
+        var (accessToken, accessExpiresAt) = tokens.CreateAccessToken(user, issuedSession.Id);
         var payload = new AuthTokenResponse(accessToken, accessExpiresAt, ToUserResponse(user));
-        return new SessionIssueResult(payload, pending.RawRefreshToken, pending.RefreshExpiresAt);
+        return new SessionIssueResult(payload, rawRefresh, expiresAt);
     }
 
     public async Task<SessionIssueResult?> RefreshAsync(
@@ -148,6 +149,8 @@ public sealed class AuthSessionService(
         // Reuse detection: revoked token presented again -> revoke all user sessions
         if (session.RevokedAt.HasValue)
         {
+            // A cookie left behind by explicit logout must not revoke a later sign-in.
+            if (session.ReplacedByTokenHash is null) return null;
             logger.LogWarning("Refresh token reuse detected for user {UserId}; revoking all sessions",
                 session.UserId);
             await RevokeAllSessionsAsync(session.UserId, ct);
@@ -166,10 +169,17 @@ public sealed class AuthSessionService(
         var newHash = tokens.HashToken(newRawRefresh);
         var newExpiresAt = now.AddDays(RefreshDays);
 
-        session.RevokedAt = now;
-        session.ReplacedByTokenHash = newHash;
+        // Claim and replace in one transaction. Competing requests cannot both win.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await LockSessionsAsync(session.UserId, ct);
+        var claimed = await db.UserSessions
+            .Where(s => s.Id == session.Id && s.RevokedAt == null && s.ExpiresAt > now)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(s => s.RevokedAt, now)
+                .SetProperty(s => s.ReplacedByTokenHash, newHash), ct);
+        if (claimed != 1) return null;
 
-        db.UserSessions.Add(new UserSession
+        var issuedSession = new UserSession
         {
             UserId = session.UserId,
             TokenHash = newHash,
@@ -177,11 +187,13 @@ public sealed class AuthSessionService(
             UserAgent = Truncate(userAgent ?? session.UserAgent, 256),
             CreatedAt = now,
             ExpiresAt = newExpiresAt
-        });
+        };
+        db.UserSessions.Add(issuedSession);
 
         await db.SaveChangesAsync(ct);
 
-        var (accessToken, accessExpiresAt) = tokens.CreateAccessToken(session.User);
+        await transaction.CommitAsync(ct);
+        var (accessToken, accessExpiresAt) = tokens.CreateAccessToken(session.User, issuedSession.Id);
         var payload = new AuthTokenResponse(accessToken, accessExpiresAt, ToUserResponse(session.User));
         return new SessionIssueResult(payload, newRawRefresh, newExpiresAt);
     }
@@ -197,10 +209,19 @@ public sealed class AuthSessionService(
 
     public async Task RevokeAllSessionsAsync(Guid userId, CancellationToken ct)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await LockSessionsAsync(userId, ct);
         await db.UserSessions
             .Where(s => s.UserId == userId && s.RevokedAt == null)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, DateTime.UtcNow), ct);
+        await transaction.CommitAsync(ct);
     }
+
+    // Serialize rotation and global logout per account. The revoke query must see
+    // a replacement row even if its transaction was still committing at logout.
+    private Task LockSessionsAsync(Guid userId, CancellationToken ct) =>
+        db.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({userId.ToString()}, 0))", ct);
 
     public AuthUserResponse ToUserResponse(User user)
     {
