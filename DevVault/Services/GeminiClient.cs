@@ -11,7 +11,7 @@ public sealed class GeminiClient(HttpClient http, IConfiguration config, ILogger
     private const string Lite = "gemini-3.5-flash-lite";
     private const string Flash = "gemini-3.8-flash";
 
-    private string PrimaryModel()
+    private static string PrimaryModel(IConfiguration config)
     {
         var primary = config["Gemini:PrimaryModel"]?.Trim();
         if (!string.IsNullOrEmpty(primary)) return primary;
@@ -24,17 +24,24 @@ public sealed class GeminiClient(HttpClient http, IConfiguration config, ILogger
         return match.Groups[1].Value;
     }
 
+    internal static (string Primary, string Fallback, bool Enabled) ResolveModels(IConfiguration config)
+    {
+        var primary = PrimaryModel(config);
+        var fallback = config["Gemini:FallbackModel"]?.Trim() ?? Flash;
+        var enabled = config.GetValue("Gemini:EnableFallback", false);
+        if (!ValidModel(primary) || (enabled && !ValidModel(fallback)))
+            throw new InvalidOperationException("Check Gemini model IDs.");
+        return (primary, fallback, enabled);
+    }
+
     public async Task<GeminiReply> GenerateAsync(
         string prompt, string input, object schema, CancellationToken ct)
     {
         var key = config["Gemini:ApiKey"]?.Trim();
-        var primary = PrimaryModel();
-        var fallback = config["Gemini:FallbackModel"]?.Trim() ?? Flash;
-        var enabled = config.GetValue("Gemini:EnableFallback", false);
+        var (primary, fallback, enabled) = ResolveModels(config);
         var seconds = config.GetValue("Gemini:TimeoutSeconds", 25);
-        if (string.IsNullOrEmpty(key) || seconds is < 1 or > 120 ||
-            !ValidModel(primary) || (enabled && !ValidModel(fallback)))
-            throw new InvalidOperationException("Check Gemini key, model IDs and timeout (1-120 seconds).");
+        if (string.IsNullOrEmpty(key) || seconds is < 1 or > 120)
+            throw new InvalidOperationException("Check Gemini key and timeout (1-120 seconds).");
 
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
         budget.CancelAfter(TimeSpan.FromSeconds(seconds));
@@ -100,5 +107,5 @@ public sealed class GeminiClient(HttpClient http, IConfiguration config, ILogger
     }
 
     private static bool ValidModel(string model) =>
-        Regex.IsMatch(model, @"^[a-z0-9][a-z0-9._-]{0,127}$");
+        Regex.IsMatch(model, @"^[a-z0-9][a-z0-9._-]{0,127}\z");
 }

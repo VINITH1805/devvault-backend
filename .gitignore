@@ -21,3 +21,6 @@ http-client.private.env.json
 .env.*
 *.pfx
 *.pem
+*.key
+secrets.json
+[Pp]ublish/

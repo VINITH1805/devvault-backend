@@ -12,7 +12,7 @@ namespace DevVault.Configuration;
 
 internal static class SessionAuthentication
 {
-    public static void AddSessionAuthentication(this IServiceCollection services, IConfiguration config)
+    public static void AddSessionAuthentication(this IServiceCollection services, IConfiguration config, IHostEnvironment environment)
     {
         services.AddMemoryCache();
         services.AddScoped<ITokenService, TokenService>();
@@ -28,6 +28,8 @@ internal static class SessionAuthentication
             options.ExpireTimeSpan = TimeSpan.FromMinutes(3);
             options.SlidingExpiration = false;
             options.Cookie.HttpOnly = true;
+            options.Cookie.SecurePolicy = environment.IsDevelopment()
+                ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
             options.LoginPath = "/api/auth/login";
             options.Events.OnRedirectToLogin = context =>
             {

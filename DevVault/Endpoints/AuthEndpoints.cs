@@ -119,12 +119,7 @@ public static class AuthEndpoints
         if (issued is null)
             return Results.Unauthorized();
 
-        context.Response.Cookies.Append(
-            TokenService.RefreshCookieName,
-            issued.RawRefreshToken,
-            tokens.CreateRefreshCookieOptions(context, issued.RefreshExpiresAt));
-
-        return Results.Ok(issued.Payload);
+        return IssueSession(context, tokens, issued);
     }
 
     private static async Task<IResult> RefreshAsync(
@@ -146,11 +141,13 @@ public static class AuthEndpoints
             return Results.Unauthorized();
         }
 
-        context.Response.Cookies.Append(
-            TokenService.RefreshCookieName,
-            issued.RawRefreshToken,
-            tokens.CreateRefreshCookieOptions(context, issued.RefreshExpiresAt));
+        return IssueSession(context, tokens, issued);
+    }
 
+    private static IResult IssueSession(HttpContext context, ITokenService tokens, SessionIssueResult issued)
+    {
+        context.Response.Cookies.Append(TokenService.RefreshCookieName, issued.RawRefreshToken,
+            tokens.CreateRefreshCookieOptions(context, issued.RefreshExpiresAt));
         return Results.Ok(issued.Payload);
     }
 
@@ -177,7 +174,7 @@ public static class AuthEndpoints
         ITokenService tokens,
         CancellationToken ct)
     {
-        if (!Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+        if (!principal.TryGetUserId(out var userId))
             return Results.Unauthorized();
 
         await authSessions.RevokeAllSessionsAsync(userId, ct);
@@ -194,7 +191,7 @@ public static class AuthEndpoints
         IAuthSessionService authSessions,
         CancellationToken ct)
     {
-        if (!Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+        if (!principal.TryGetUserId(out var userId))
             return Results.Unauthorized();
 
         var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == userId, ct);
@@ -221,7 +218,7 @@ public static class AuthEndpoints
         ITokenService tokens,
         CancellationToken ct)
     {
-        if (!Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+        if (!principal.TryGetUserId(out var userId))
             return Results.Unauthorized();
 
         string? currentHash = context.Request.Cookies.TryGetValue(TokenService.RefreshCookieName, out var raw)

@@ -15,6 +15,7 @@ var fake = new Simulation();
 builder.Services.AddSingleton(new HttpClient(fake));
 builder.Services.AddScoped<GeminiClient>();
 builder.Services.AddScoped<IGeminiService, GeminiService>();
+builder.Services.AddScoped<ICareerImpactService, CareerImpactService>();
 await using var app = builder.Build();
 app.MapGroup("").AllowAnonymous().MapGenerationEndpoints();
 await app.StartAsync();
@@ -48,11 +49,27 @@ await Check("Both unavailable", 503, true, 429, 503);
 await Check("Disabled", 429, false, 429);
 await Check("Rejected request", 502, true, 400);
 await Check("Credentials rejected", 502, true, 403);
+await Check("Malformed response", 502, false, 901);
+await Check("Incomplete candidate", 502, false, 902);
+await Check("Unsavable notes", 502, false, 903);
 await Check("Timeout", 504, true, 0);
 builder.Configuration["Gemini:PrimaryModel"] = "";
 builder.Configuration["Gemini:EndPoint"] =
     "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=";
 await Check("Legacy endpoint", 200, false, 200);
+await using (var scope = app.Services.CreateAsyncScope())
+{
+    var career = scope.ServiceProvider.GetRequiredService<ICareerImpactService>();
+    foreach (var status in new[] { 904, 905 })
+    {
+        fake.Models.Clear();
+        fake.Replies.Enqueue(status);
+        var draft = await career.CreateAsync([], "Developer", "", default);
+        if (status == 904 ? draft?.AppraisalSummary != "Summary" : draft is not null)
+            throw new InvalidOperationException("Career response validation failed");
+        Console.WriteLine(status == 904 ? "PASS career draft" : "PASS oversized career bullet list rejected");
+    }
+}
 await app.StopAsync();
 
 sealed class Simulation : HttpMessageHandler
@@ -75,10 +92,16 @@ sealed class Simulation : HttpMessageHandler
         var code = Replies.Dequeue();
         if (code == 0) await Task.Delay(Timeout.Infinite, ct);
         var text = JsonSerializer.Serialize(new AIReleaseResponse("Minor", "Notes", "Summary", "Post"));
+        if (code == 901) text = "invalid";
+        if (code == 903) text = JsonSerializer.Serialize(new AIReleaseResponse("Minor", new string('x', 100001), "Summary", "Post"));
+        if (code is 904 or 905)
+            text = JsonSerializer.Serialize(new CareerDraft("Summary",
+                Enumerable.Repeat("Contributed", code == 904 ? 1 : 7).ToArray(), []));
+        var finishReason = code == 902 ? "MAX_TOKENS" : "STOP";
         var content = new { parts = new[] { new { text } } };
-        return new HttpResponseMessage((HttpStatusCode)code)
+        return new HttpResponseMessage(code >= 900 ? HttpStatusCode.OK : (HttpStatusCode)code)
         {
-            Content = JsonContent.Create(new { candidates = new[] { new { finishReason = "STOP", content } } })
+            Content = JsonContent.Create(new { candidates = new[] { new { finishReason, content } } })
         };
     }
 }

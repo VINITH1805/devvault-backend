@@ -1,11 +1,7 @@
-﻿using System.Text.Json;
-
-namespace DevVault.Services;
+﻿namespace DevVault.Services;
 
 public sealed class GeminiService(GeminiClient client, ILogger<GeminiService> logger) : IGeminiService
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-
     private static readonly object Schema = new
     {
         type = "OBJECT",
@@ -37,8 +33,10 @@ public sealed class GeminiService(GeminiClient client, ILogger<GeminiService> lo
             Return only the requested JSON object.
             """;
         var reply = await client.GenerateAsync(prompt, rawDiff, Schema, cancellationToken);
-        var result = Parse(reply.Json);
-        if (result is null)
+        var result = GeminiResponse.Read<AIReleaseResponse>(reply.Json);
+        if (result?.SemanticVersion is not ("Major" or "Minor" or "Patch") ||
+            !Valid(result.MarkdownNotes, 100_000) || !Valid(result.ExecutiveSummary, 20_000) ||
+            !Valid(result.SocialPost, 20_000))
         {
             logger.LogWarning("Gemini {Model} returned an incomplete release package", reply.Model);
             return null;
@@ -49,32 +47,6 @@ public sealed class GeminiService(GeminiClient client, ILogger<GeminiService> lo
         };
     }
 
-    private static AIReleaseResponse? Parse(string json)
-    {
-        try
-        {
-            var envelope = JsonSerializer.Deserialize<Envelope>(json, JsonOptions);
-            var candidate = envelope?.Candidates?.FirstOrDefault();
-            if (candidate?.FinishReason != "STOP" || candidate.Content?.Parts is not { Length: > 0 } parts)
-                return null;
-
-            var text = string.Concat(parts.Where(part => part is { Thought: false }).Select(part => part.Text));
-            var result = JsonSerializer.Deserialize<AIReleaseResponse>(text, JsonOptions);
-            if (result?.SemanticVersion is not ("Major" or "Minor" or "Patch")
-                || string.IsNullOrWhiteSpace(result.MarkdownNotes)
-                || string.IsNullOrWhiteSpace(result.ExecutiveSummary)
-                || string.IsNullOrWhiteSpace(result.SocialPost))
-                return null;
-            return result;
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
-
-    private sealed record Envelope(Candidate[]? Candidates);
-    private sealed record Candidate(string? FinishReason, Content? Content);
-    private sealed record Content(Part[]? Parts);
-    private sealed record Part(string? Text, bool Thought = false);
+    private static bool Valid(string? text, int maxLength) =>
+        !string.IsNullOrWhiteSpace(text) && text.Length <= maxLength && !text.Contains('\0');
 }

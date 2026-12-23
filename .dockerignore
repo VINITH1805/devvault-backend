@@ -7,3 +7,8 @@
 **/.env*
 **/*.pfx
 **/*.pem
+**/http-client*.json
+**/*.http
+**/secrets.json
+**/*.key
+**/publish

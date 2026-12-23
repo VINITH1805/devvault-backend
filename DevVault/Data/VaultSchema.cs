@@ -26,6 +26,11 @@ internal static class VaultSchema
             .OnDelete(DeleteBehavior.Cascade);
 
         var release = modelBuilder.Entity<SavedRelease>();
+        release.HasKey(r => r.Id);
+        release.HasOne(r => r.User).WithMany(u => u.SavedReleases)
+            .HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
+        release.HasIndex(r => r.UserId);
+        release.HasIndex(r => r.CreatedAt);
         release.HasOne<Project>().WithMany()
             .HasForeignKey(r => new { r.UserId, r.ProjectId })
             .HasPrincipalKey(p => new { p.UserId, p.Id })

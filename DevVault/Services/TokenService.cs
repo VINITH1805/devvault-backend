@@ -8,7 +8,7 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace DevVault.Services;
 
-public sealed class TokenService(IConfiguration config) : ITokenService
+public sealed class TokenService(IConfiguration config, IHostEnvironment environment) : ITokenService
 {
     public const string RefreshCookieName = "devvault_refresh";
 
@@ -55,7 +55,7 @@ public sealed class TokenService(IConfiguration config) : ITokenService
         return new CookieOptions
         {
             HttpOnly = true,
-            Secure = sameSite == SameSiteMode.None || context.Request.IsHttps,
+            Secure = !environment.IsDevelopment() || sameSite == SameSiteMode.None || context.Request.IsHttps,
             SameSite = sameSite,
             Path = "/api/auth",
             Expires = new DateTimeOffset(expiresAt, TimeSpan.Zero),
@@ -63,19 +63,8 @@ public sealed class TokenService(IConfiguration config) : ITokenService
         };
     }
 
-    public CookieOptions CreateExpiredCookieOptions(HttpContext context)
-    {
-        var sameSite = ParseSameSite();
-        return new CookieOptions
-        {
-            HttpOnly = true,
-            Secure = sameSite == SameSiteMode.None || context.Request.IsHttps,
-            SameSite = sameSite,
-            Path = "/api/auth",
-            Expires = DateTimeOffset.UnixEpoch,
-            IsEssential = true
-        };
-    }
+    public CookieOptions CreateExpiredCookieOptions(HttpContext context) =>
+        CreateRefreshCookieOptions(context, DateTime.UnixEpoch);
 
     private SameSiteMode ParseSameSite() =>
         config["Auth:CookieSameSite"]?.Trim().ToLowerInvariant() switch

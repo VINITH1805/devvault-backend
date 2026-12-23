@@ -1,4 +1,6 @@
 using System.Text;
+using DevVault.Services;
+using Npgsql;
 
 namespace DevVault.Configuration;
 
@@ -27,6 +29,24 @@ internal static class ApiConfiguration
             var secret = !string.IsNullOrWhiteSpace(config[$"{provider}:ClientSecret"]);
             if (id != secret) errors.Add($"{provider} credentials (incomplete pair)");
             enabled |= id && secret;
+        }
+        try
+        {
+            _ = GeminiClient.ResolveModels(config);
+        }
+        catch (InvalidOperationException)
+        {
+            errors.Add("Gemini model IDs or fallback configuration");
+        }
+
+        try
+        {
+            var database = new NpgsqlConnectionStringBuilder(config.GetConnectionString("DefaultConnection") ?? "");
+            if (string.IsNullOrWhiteSpace(database.Host)) errors.Add("PostgreSQL host");
+        }
+        catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException)
+        {
+            errors.Add("PostgreSQL connection string format");
         }
         if (!enabled) errors.Add("GitHub or Google credentials");
         if (config.GetValue("Gemini:TimeoutSeconds", 25) is < 1 or > 120)

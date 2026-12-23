@@ -1,6 +1,3 @@
-#nullable enable
-using System;
-
 namespace DevVault.Models;
 
 public sealed class Project
