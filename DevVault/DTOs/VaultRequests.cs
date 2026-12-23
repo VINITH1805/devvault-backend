@@ -1,9 +1,7 @@
 ﻿namespace DevVault.DTOs;
 
-public class SaveReleaseRequest
+public sealed class SaveReleaseRequest
 {
-    // Older clients may send UserId. The authenticated claim determines ownership.
-    public Guid UserId { get; set; }
     public Guid? ProjectId { get; set; }
     public string Title { get; set; } = string.Empty;
     public string RawInput { get; set; } = string.Empty;

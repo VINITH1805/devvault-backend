@@ -23,16 +23,13 @@ public static class ProjectEndpoints
         projects.MapDelete("/{id:guid}", DeleteAsync);
     }
 
-    private static bool TryGetUserId(ClaimsPrincipal user, out Guid id) =>
-        Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out id);
-
     private static ProjectResponse Response(Project project) =>
         new(project.Id, project.Name, project.TechStack, project.Color, project.CreatedAt);
 
     private static async Task<IResult> ListAsync(
         ClaimsPrincipal user, AppDbContext db, CancellationToken ct)
     {
-        if (!TryGetUserId(user, out var owner)) return Results.Unauthorized();
+        if (!user.TryGetUserId(out var owner)) return Results.Unauthorized();
 
         var projects = await db.Projects.AsNoTracking()
             .Where(p => p.UserId == owner)
@@ -45,7 +42,7 @@ public static class ProjectEndpoints
     private static async Task<IResult> GetAsync(
         Guid id, ClaimsPrincipal user, AppDbContext db, CancellationToken ct)
     {
-        if (!TryGetUserId(user, out var owner)) return Results.Unauthorized();
+        if (!user.TryGetUserId(out var owner)) return Results.Unauthorized();
 
         var project = await db.Projects.AsNoTracking()
             .SingleOrDefaultAsync(p => p.Id == id && p.UserId == owner, ct);
@@ -55,7 +52,7 @@ public static class ProjectEndpoints
     private static async Task<IResult> CreateAsync(
         ProjectRequest request, ClaimsPrincipal user, AppDbContext db, CancellationToken ct)
     {
-        if (!TryGetUserId(user, out var owner)) return Results.Unauthorized();
+        if (!user.TryGetUserId(out var owner)) return Results.Unauthorized();
 
         var project = new Project { UserId = owner, Name = string.Empty };
         db.Projects.Add(project);
@@ -65,7 +62,7 @@ public static class ProjectEndpoints
     private static async Task<IResult> UpdateAsync(
         Guid id, ProjectRequest request, ClaimsPrincipal user, AppDbContext db, CancellationToken ct)
     {
-        if (!TryGetUserId(user, out var owner)) return Results.Unauthorized();
+        if (!user.TryGetUserId(out var owner)) return Results.Unauthorized();
 
         var project = await db.Projects.SingleOrDefaultAsync(p => p.Id == id && p.UserId == owner, ct);
         if (project is null) return Results.NotFound();
@@ -78,11 +75,11 @@ public static class ProjectEndpoints
         var name = request.Name?.Trim();
         var stack = request.TechStack?.Trim();
         var color = request.Color?.Trim();
-        if (string.IsNullOrEmpty(name) || name.Length > 100 || name.Contains('\0'))
+        if (string.IsNullOrEmpty(name) || name.Length > 100 || name.Any(char.IsControl))
             return Results.Problem(statusCode: 400, title: "Enter a project name of 1 to 100 characters.");
         if (name.Equals("General", StringComparison.OrdinalIgnoreCase))
             return Results.Problem(statusCode: 400, title: "General is reserved for unassigned releases.");
-        if (stack is { Length: > 250 } || stack?.Contains('\0') == true)
+        if (stack is { Length: > 250 } || stack?.Any(char.IsControl) == true)
             return Results.Problem(statusCode: 400, title: "Tech stack must be valid text of at most 250 characters.");
         if (!string.IsNullOrEmpty(color) && !Regex.IsMatch(color, "^#[0-9a-fA-F]{6}$"))
             return Results.Problem(statusCode: 400, title: "Use a color like #FFA17B.");
@@ -112,7 +109,7 @@ public static class ProjectEndpoints
     private static async Task<IResult> DeleteAsync(
         Guid id, ClaimsPrincipal user, AppDbContext db, CancellationToken ct)
     {
-        if (!TryGetUserId(user, out var owner)) return Results.Unauthorized();
+        if (!user.TryGetUserId(out var owner)) return Results.Unauthorized();
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         // Lock the parent so no new foreign key can be attached during reassignment.

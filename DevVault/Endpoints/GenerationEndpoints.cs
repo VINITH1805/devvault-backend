@@ -1,4 +1,3 @@
-using System.Net;
 using DevVault.Services;
 
 namespace DevVault.Endpoints;
@@ -60,12 +59,7 @@ public static class GenerationEndpoints
         }
         catch (HttpRequestException ex)
         {
-            return ex.StatusCode switch
-            {
-                HttpStatusCode.TooManyRequests => Results.Problem("Gemini quota or rate limit reached.", statusCode: 429),
-                HttpStatusCode.ServiceUnavailable => Results.Problem("Gemini is temporarily unavailable.", statusCode: 503),
-                _ => Results.Problem("Gemini request failed. Check API configuration and connectivity.", statusCode: 502)
-            };
+            return EndpointSupport.GeminiFailure(ex);
         }
     }
 }

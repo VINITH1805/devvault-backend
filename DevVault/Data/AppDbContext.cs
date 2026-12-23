@@ -19,18 +19,5 @@ public class AppDbContext : DbContext
         base.OnModelCreating(modelBuilder);
         AuthSchema.Configure(modelBuilder);
         VaultSchema.Configure(modelBuilder);
-
-        modelBuilder.Entity<SavedRelease>(entity =>
-        {
-            entity.HasKey(e => e.Id);
-
-            entity.HasOne(d => d.User)
-                  .WithMany(p => p.SavedReleases)
-                  .HasForeignKey(d => d.UserId)
-                  .OnDelete(DeleteBehavior.Cascade);
-
-            entity.HasIndex(e => e.UserId);
-            entity.HasIndex(e => e.CreatedAt);
-        });
     }
 }

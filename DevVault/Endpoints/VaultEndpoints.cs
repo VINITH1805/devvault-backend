@@ -17,8 +17,8 @@ public static class VaultEndpoints
             .RequireAuthorization();
 
         vault.MapPost("", SaveAsync);
-        vault.MapGet("/history", HistoryAsync);
-        vault.MapGet("/changelog", ChangelogAsync);
+        vault.MapGet("/history", History);
+        vault.MapGet("/changelog", Changelog);
         vault.MapPatch("/{id:guid}", UpdateAsync);
         vault.MapDelete("/{id:guid}", DeleteAsync);
         vault.MapGet("/{id:guid}", DetailAsync).WithName("GetReleaseDetail");
@@ -26,13 +26,10 @@ public static class VaultEndpoints
 
     private const string TagError = "Use up to 10 distinct, non-empty tags of 1 to 32 characters.";
 
-    private static bool TryGetUserId(ClaimsPrincipal principal, out Guid id) =>
-        Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out id);
-
     private static async Task<IResult> SaveAsync(
         SaveReleaseRequest request, AppDbContext db, ClaimsPrincipal principal, CancellationToken ct)
     {
-        if (!TryGetUserId(principal, out var userId))
+        if (!principal.TryGetUserId(out var userId))
             return Results.Unauthorized();
 
         var title = request.Title?.Trim();
@@ -47,7 +44,7 @@ public static class VaultEndpoints
 
         var tags = request.Tags;
         if (tags is null)
-            tags = ReleaseTags.Suggest(request.Title, request.MarkdownNotes);
+            tags = ReleaseTags.Suggest(title, request.MarkdownNotes);
         else if (!ReleaseTags.TryNormalize(tags, out tags))
             return Results.Problem(statusCode: 400, title: TagError);
 
@@ -59,10 +56,10 @@ public static class VaultEndpoints
             Tags = tags,
             Title = title,
             RawInput = request.RawInput ?? "",
-            MarkdownNotes = request.MarkdownNotes ?? "",
+            MarkdownNotes = request.MarkdownNotes,
             ExecutiveSummary = request.ExecutiveSummary?.Trim(),
             SocialPost = request.SocialPost ?? "",
-            SemanticVersion = request.SemanticVersion ?? "Patch",
+            SemanticVersion = string.IsNullOrWhiteSpace(request.SemanticVersion) ? "Patch" : request.SemanticVersion.Trim(),
             CreatedAt = DateTime.UtcNow
         };
 
@@ -123,10 +120,10 @@ public static class VaultEndpoints
         return null;
     }
 
-    private static async Task<IResult> HistoryAsync(
-        [AsParameters] VaultFilters filters, AppDbContext db, ClaimsPrincipal principal, CancellationToken ct)
+    private static IResult History(
+        [AsParameters] VaultFilters filters, AppDbContext db, ClaimsPrincipal principal)
     {
-        if (!TryGetUserId(principal, out var userId)) return Results.Unauthorized();
+        if (!principal.TryGetUserId(out var userId)) return Results.Unauthorized();
         if (Validate(filters) is string error) return Results.Problem(statusCode: 400, title: error);
 
         if (filters.Limit is < 1 or > 100 || filters.Offset is < 0 ||
@@ -141,10 +138,10 @@ public static class VaultEndpoints
         return Results.Ok(query.AsAsyncEnumerable());
     }
 
-    private static async Task<IResult> ChangelogAsync(
+    private static IResult Changelog(
         [AsParameters] VaultFilters filters, AppDbContext db, ClaimsPrincipal principal, CancellationToken ct)
     {
-        if (!TryGetUserId(principal, out var userId)) return Results.Unauthorized();
+        if (!principal.TryGetUserId(out var userId)) return Results.Unauthorized();
         if (Validate(filters) is string error) return Results.Problem(statusCode: 400, title: error);
 
         var query = Filtered(db, userId, filters)
@@ -166,7 +163,7 @@ public static class VaultEndpoints
     private static async Task<IResult> UpdateAsync(
         Guid id, UpdateReleaseRequest request, AppDbContext db, ClaimsPrincipal principal, CancellationToken ct)
     {
-        if (!TryGetUserId(principal, out var userId)) return Results.Unauthorized();
+        if (!principal.TryGetUserId(out var userId)) return Results.Unauthorized();
         if (request.Title is null && request.Tags is null)
             return Results.Problem(statusCode: 400, title: "Supply a title or tags.");
 
@@ -198,7 +195,7 @@ public static class VaultEndpoints
     private static async Task<IResult> DeleteAsync(
         Guid id, AppDbContext db, ClaimsPrincipal principal, CancellationToken ct)
     {
-        if (!TryGetUserId(principal, out var userId)) return Results.Unauthorized();
+        if (!principal.TryGetUserId(out var userId)) return Results.Unauthorized();
         var deleted = await db.SavedReleases.Where(r => r.Id == id && r.UserId == userId)
             .ExecuteDeleteAsync(ct);
         return deleted == 0 ? Results.NotFound() : Results.NoContent();
@@ -207,7 +204,7 @@ public static class VaultEndpoints
     private static async Task<IResult> DetailAsync(
         Guid id, AppDbContext db, ClaimsPrincipal principal, CancellationToken ct)
     {
-        if (!TryGetUserId(principal, out var userId))
+        if (!principal.TryGetUserId(out var userId))
             return Results.Unauthorized();
 
         var release = await db.SavedReleases.AsNoTracking()

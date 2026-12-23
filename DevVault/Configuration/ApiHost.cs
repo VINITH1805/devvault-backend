@@ -23,7 +23,7 @@ public static class ApiHost
         }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         builder.Services.AddScoped<IGeminiService, GeminiService>();
         builder.Services.AddScoped<ICareerImpactService, CareerImpactService>();
-        builder.Services.AddSessionAuthentication(builder.Configuration);
+        builder.Services.AddSessionAuthentication(builder.Configuration, builder.Environment);
         builder.Services.AddApiInfrastructure(builder.Configuration, origin);
         builder.Services.AddOpenApi();
 

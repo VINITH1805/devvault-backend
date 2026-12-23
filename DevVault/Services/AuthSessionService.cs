@@ -1,4 +1,5 @@
 using DevVault.Data;
+using Npgsql;
 using DevVault.DTOs;
 using DevVault.Models;
 using Microsoft.EntityFrameworkCore;
@@ -28,16 +29,23 @@ public sealed class AuthSessionService(
         var isGitHub = identity.Provider.Equals("GitHub", StringComparison.OrdinalIgnoreCase);
         var normalizedEmail = identity.Email?.Trim().ToLowerInvariant();
 
-        // 1. Direct lookup by provider ID
+        if ((!isGitHub && !identity.Provider.Equals("Google", StringComparison.OrdinalIgnoreCase)) ||
+            string.IsNullOrWhiteSpace(identity.ProviderUserId) || identity.ProviderUserId.Length > 128 ||
+            normalizedEmail?.Length > 320)
+            return (null, "login_failed");
+
+        // Lock matching accounts before checking or filling a provider slot.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         User? user = isGitHub
             ? await db.Users.SingleOrDefaultAsync(u => u.GitHubId == identity.ProviderUserId, ct)
             : await db.Users.SingleOrDefaultAsync(u => u.GoogleId == identity.ProviderUserId, ct);
 
-        // 2. Safe account linking by verified email
+        // Only verified provider email may link two identities.
         if (user is null && identity.EmailVerified && !string.IsNullOrEmpty(normalizedEmail))
         {
-            user = await db.Users.SingleOrDefaultAsync(
-                u => EF.Property<string?>(u, "EmailKey") == normalizedEmail, ct);
+            user = await db.Users.FromSql(
+                $"""SELECT * FROM "Users" WHERE "EmailKey" = {normalizedEmail} FOR UPDATE""")
+                .SingleOrDefaultAsync(ct);
 
             if (user is not null)
             {
@@ -55,7 +63,6 @@ public sealed class AuthSessionService(
             }
         }
 
-        // 3. Create new user if still not found
         if (user is null)
         {
             var fallbackUsername = DeriveUsername(identity);
@@ -85,8 +92,18 @@ public sealed class AuthSessionService(
                 user.Username = identity.Username.Trim();
         }
 
-        await db.SaveChangesAsync(ct);
-        return (user, null);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return (user, null);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+            { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            // A concurrent first login won. Never overwrite its account mapping.
+            return (null, "account_conflict");
+        }
     }
 
     public Task<string> CreateOneTimeCodeAsync(
@@ -127,9 +144,7 @@ public sealed class AuthSessionService(
         db.UserSessions.Add(issuedSession);
         await db.SaveChangesAsync(ct);
 
-        var (accessToken, accessExpiresAt) = tokens.CreateAccessToken(user, issuedSession.Id);
-        var payload = new AuthTokenResponse(accessToken, accessExpiresAt, ToUserResponse(user));
-        return new SessionIssueResult(payload, rawRefresh, expiresAt);
+        return BuildResult(user, issuedSession, rawRefresh);
     }
 
     public async Task<SessionIssueResult?> RefreshAsync(
@@ -138,13 +153,15 @@ public sealed class AuthSessionService(
         if (string.IsNullOrWhiteSpace(rawRefreshToken)) return null;
 
         var hash = tokens.HashToken(rawRefreshToken);
-        var session = await db.UserSessions
+        var session = await db.UserSessions.AsNoTracking()
             .Include(s => s.User)
             .SingleOrDefaultAsync(s => s.TokenHash == hash, ct);
 
         if (session?.User is null) return null;
 
         var now = DateTime.UtcNow;
+
+        if (session.ExpiresAt <= now) return null;
 
         // Reuse detection: revoked token presented again -> revoke all user sessions
         if (session.RevokedAt.HasValue)
@@ -157,21 +174,15 @@ public sealed class AuthSessionService(
             return null;
         }
 
-        if (session.ExpiresAt <= now)
-        {
-            session.RevokedAt = now;
-            await db.SaveChangesAsync(ct);
-            return null;
-        }
-
         // Rotate refresh token
         var newRawRefresh = tokens.CreateOpaqueToken();
         var newHash = tokens.HashToken(newRawRefresh);
-        var newExpiresAt = now.AddDays(RefreshDays);
 
         // Claim and replace in one transaction. Competing requests cannot both win.
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await LockSessionsAsync(session.UserId, ct);
+        now = DateTime.UtcNow;
+        var newExpiresAt = now.AddDays(RefreshDays);
         var claimed = await db.UserSessions
             .Where(s => s.Id == session.Id && s.RevokedAt == null && s.ExpiresAt > now)
             .ExecuteUpdateAsync(setters => setters
@@ -193,18 +204,42 @@ public sealed class AuthSessionService(
         await db.SaveChangesAsync(ct);
 
         await transaction.CommitAsync(ct);
-        var (accessToken, accessExpiresAt) = tokens.CreateAccessToken(session.User, issuedSession.Id);
-        var payload = new AuthTokenResponse(accessToken, accessExpiresAt, ToUserResponse(session.User));
-        return new SessionIssueResult(payload, newRawRefresh, newExpiresAt);
+        return BuildResult(session.User, issuedSession, newRawRefresh);
+    }
+
+    private SessionIssueResult BuildResult(User user, UserSession session, string refreshToken)
+    {
+        var (accessToken, expires) = tokens.CreateAccessToken(user, session.Id);
+        var payload = new AuthTokenResponse(accessToken, expires, ToUserResponse(user));
+        return new SessionIssueResult(payload, refreshToken, session.ExpiresAt);
     }
 
     public async Task RevokeSessionAsync(string rawRefreshToken, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(rawRefreshToken)) return;
         var hash = tokens.HashToken(rawRefreshToken);
-        await db.UserSessions
-            .Where(s => s.TokenHash == hash && s.RevokedAt == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, DateTime.UtcNow), ct);
+        var owner = await db.UserSessions.Where(s => s.TokenHash == hash)
+            .Select(s => (Guid?)s.UserId).SingleOrDefaultAsync(ct);
+        if (owner is not Guid userId) return;
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await LockSessionsAsync(userId, ct);
+        // A refresh may have committed while logout was in flight. Follow only this
+        // device's replacements, including when more than one rotation completed.
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            WITH RECURSIVE chain AS (
+                SELECT "TokenHash", "ReplacedByTokenHash" FROM "UserSessions"
+                WHERE "UserId" = {userId} AND "TokenHash" = {hash}
+                UNION
+                SELECT s."TokenHash", s."ReplacedByTokenHash" FROM "UserSessions" s
+                JOIN chain c ON s."TokenHash" = c."ReplacedByTokenHash"
+                WHERE s."UserId" = {userId}
+            )
+            UPDATE "UserSessions" SET "RevokedAt" = now()
+            WHERE "UserId" = {userId} AND "RevokedAt" IS NULL
+              AND "TokenHash" IN (SELECT "TokenHash" FROM chain)
+            """, ct);
+        await transaction.CommitAsync(ct);
     }
 
     public async Task RevokeAllSessionsAsync(Guid userId, CancellationToken ct)

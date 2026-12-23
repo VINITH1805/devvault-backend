@@ -1,23 +1,21 @@
-﻿namespace DevVault.Models
+﻿namespace DevVault.Models;
+
+public sealed class SavedRelease
 {
-    public class SavedRelease
-    {
-        public Guid Id { get; set; }
-        public Guid UserId { get; set; } // Foreign key linking back to our User
+    public Guid Id { get; set; }
+    public Guid UserId { get; set; }
 
-        public Guid? ProjectId { get; set; }
-        public string? ExecutiveSummary { get; set; }
-        public string[] Tags { get; set; } = [];
+    public Guid? ProjectId { get; set; }
+    public string? ExecutiveSummary { get; set; }
+    public string[] Tags { get; set; } = [];
 
-        public string Title { get; set; } = string.Empty;         // e.g., "Feature: JWT Authentication Implementation"
-        public string RawInput { get; set; } = string.Empty;      // The original messy diff/commits pasted by user
-        public string MarkdownNotes { get; set; } = string.Empty; // The beautiful AI-generated release notes
-        public string SocialPost { get; set; } = string.Empty;    // The AI-generated LinkedIn/X post content
+    public string Title { get; set; } = string.Empty;
+    public string RawInput { get; set; } = string.Empty;
+    public string MarkdownNotes { get; set; } = string.Empty;
+    public string SocialPost { get; set; } = string.Empty;
 
-        public string SemanticVersion { get; set; } = string.Empty; // "Major", "Minor", or "Patch"
-        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public string SemanticVersion { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
-        // Navigation property for EF Core
-        public User? User { get; set; }
-    }
+    public User? User { get; set; }
 }

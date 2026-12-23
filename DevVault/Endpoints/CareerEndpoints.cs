@@ -1,4 +1,3 @@
-using System.Net;
 using System.Security.Claims;
 using DevVault.Data;
 using DevVault.DTOs;
@@ -23,7 +22,7 @@ public static class CareerEndpoints
         ICareerImpactService career,
         CancellationToken ct)
     {
-        if (!Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+        if (!principal.TryGetUserId(out var userId))
             return Results.Unauthorized();
 
         if (request.UnassignedOnly && request.ProjectId.HasValue)
@@ -97,12 +96,7 @@ public static class CareerEndpoints
         }
         catch (HttpRequestException ex)
         {
-            return ex.StatusCode switch
-            {
-                HttpStatusCode.TooManyRequests => Results.Problem("Gemini quota or rate limit reached.", statusCode: 429),
-                HttpStatusCode.ServiceUnavailable => Results.Problem("Gemini is temporarily unavailable.", statusCode: 503),
-                _ => Results.Problem("Gemini request failed. Check API configuration and connectivity.", statusCode: 502)
-            };
+            return EndpointSupport.GeminiFailure(ex);
         }
     }
 }
